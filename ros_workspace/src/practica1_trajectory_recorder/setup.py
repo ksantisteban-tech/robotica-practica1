@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'recorder_test = practica1_trajectory_recorder.recorder_test:main',
         ],
     },
 )
