@@ -46,20 +46,24 @@ MOVEMENT_VELOCITY_THRESHOLD = 1e-3
 # Por defecto se usa una carpeta del workspace porque está compartida con el host.
 OUTPUT_DIRECTORY_PARAMETER = "output_directory"
 DEFAULT_OUTPUT_DIRECTORY = str(Path.home() / "ros_workspace" / "trajectory_data")
+# Parámetro ROS que activa la "ingesta inteligente": si es True, no se guardan
+# las muestras en las que el robot está parado.
+RECORD_ONLY_WHEN_MOVING_PARAMETER = "record_only_when_moving"
+DEFAULT_RECORD_ONLY_WHEN_MOVING = False
 
 
 class TrajectoryRecorder(Node):
     """Graba los estados articulares por separado para cada trayectoria anunciada por el ejecutor."""
 
-    def __init__(self, record_only_when_moving: bool = False) -> None:
-        """Crea el nodo y sus suscripciones.
-
-        Args:
-            record_only_when_moving: si es True, se ignoran las muestras tomadas
-                mientras el robot está parado (reto opcional de "ingesta inteligente").
-        """
+    def __init__(self) -> None:
+        """Crea el nodo, lee sus parámetros y crea las suscripciones."""
         super().__init__("trajectory_recorder")
-        self._record_only_when_moving = record_only_when_moving
+        # Reto opcional de "ingesta inteligente": ignorar las muestras con el robot parado.
+        self._record_only_when_moving = self.declare_parameter(
+            RECORD_ONLY_WHEN_MOVING_PARAMETER, DEFAULT_RECORD_ONLY_WHEN_MOVING).value
+        if self._record_only_when_moving:
+            self.get_logger().info(
+                "Ingesta inteligente activada: se ignoran las muestras con el robot parado")
         # Muestras guardadas: nombre de trayectoria -> lista de muestras.
         self._trajectories: Dict[str, List[JointSample]] = {}
         # Trayectoria que se está grabando (None si no se graba ninguna).
