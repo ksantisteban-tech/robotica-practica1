@@ -1,6 +1,6 @@
 """Registro de datos cinemáticos de las articulaciones (posición, velocidad y aceleración)."""
 
-from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Optional
 
 import rclpy
@@ -8,6 +8,9 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
+
+from practica1_trajectory_recorder.joint_sample import JointSample
+from practica1_trajectory_recorder.trajectory_csv_writer import TrajectoryCsvWriter
 
 # Topic donde el robot publica el estado de sus articulaciones.
 JOINT_STATES_TOPIC = "/joint_states"
@@ -39,16 +42,10 @@ ARM_JOINT_NAMES = (
 NANOSECONDS_TO_SECONDS = 1e-9
 # Velocidad (rad/s) por debajo de la cual se considera que el robot está parado.
 MOVEMENT_VELOCITY_THRESHOLD = 1e-3
-
-
-@dataclass
-class JointSample:
-    """Estado cinemático de todas las articulaciones en un instante."""
-
-    timestamp: float
-    positions: Dict[str, float]
-    velocities: Dict[str, float]
-    accelerations: Dict[str, float]
+# Parámetro ROS con la carpeta donde se guardan los CSV, y su valor por defecto.
+# Por defecto se usa una carpeta del workspace porque está compartida con el host.
+OUTPUT_DIRECTORY_PARAMETER = "output_directory"
+DEFAULT_OUTPUT_DIRECTORY = str(Path.home() / "ros_workspace" / "trajectory_data")
 
 
 class TrajectoryRecorder(Node):
@@ -72,19 +69,15 @@ class TrajectoryRecorder(Node):
         self._previous_velocities: Optional[Dict[str, float]] = None
         self._previous_timestamp: Optional[float] = None
 
+        output_directory = self.declare_parameter(
+            OUTPUT_DIRECTORY_PARAMETER, DEFAULT_OUTPUT_DIRECTORY).value
+        self._csv_writer = TrajectoryCsvWriter(Path(output_directory), ARM_JOINT_NAMES)
+
         self.create_subscription(
             JointState, JOINT_STATES_TOPIC, self._joint_state_callback, QUEUE_SIZE)
         self.create_subscription(
             String, CURRENT_TRAJECTORY_TOPIC, self._current_trajectory_callback,
             CURRENT_TRAJECTORY_QOS)
-
-    def get_samples(self, name: str) -> List[JointSample]:
-        """Devuelve una copia de las muestras grabadas para una trayectoria."""
-        return list(self._trajectories.get(name, []))
-
-    def get_trajectory_names(self) -> List[str]:
-        """Devuelve los nombres de todas las trayectorias grabadas."""
-        return list(self._trajectories.keys())
 
     def _start_trajectory(self, name: str) -> None:
         """Empieza a grabar una trayectoria nueva, descartando datos previos con ese nombre."""
@@ -96,13 +89,19 @@ class TrajectoryRecorder(Node):
         self.get_logger().info(f"Grabando trayectoria '{name}'")
 
     def _stop_trajectory(self) -> None:
-        """Deja de grabar la trayectoria activa."""
+        """Deja de grabar la trayectoria activa y guarda sus muestras en un CSV."""
         if self._active_trajectory is None:
             return
-        sample_count = len(self._trajectories[self._active_trajectory])
-        self.get_logger().info(
-            f"Trayectoria '{self._active_trajectory}' terminada: {sample_count} muestras")
+        name = self._active_trajectory
         self._active_trajectory = None
+
+        samples = self._trajectories[name]
+        if not samples:
+            self.get_logger().warning(f"Trayectoria '{name}' sin muestras: no se guarda CSV")
+            return
+        file_path = self._csv_writer.write(name, samples)
+        self.get_logger().info(
+            f"Trayectoria '{name}' terminada: {len(samples)} muestras guardadas en {file_path}")
 
     def _current_trajectory_callback(self, msg: String) -> None:
         """Inicia o detiene la grabación según la trayectoria anunciada por el ejecutor."""
