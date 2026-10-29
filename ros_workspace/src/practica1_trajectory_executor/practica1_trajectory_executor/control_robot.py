@@ -201,6 +201,10 @@ class ControlRobot(Node):
         peticion.max_acceleration_scaling_factor = FACTOR_ESCALA
         respuesta = self.__esperar(self.cartesian_client.call_async(peticion))
 
+        self.get_logger().info(
+            f"Porcentaje de trayectoria planificada: {respuesta.fraction:.2%}"
+        )
+
         if respuesta.fraction != 1.0:
             return False
 
