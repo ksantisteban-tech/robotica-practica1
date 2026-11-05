@@ -5,13 +5,22 @@ import copy
 
 import rclpy
 import argparse
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
 
 from practica1_trajectory_executor.control_robot import ControlRobot
 
 
 TRAJECTORY_TOPIC = "/current_trajectory"
-PUBLISHER_QUEUE_SIZE = 10
+# Debe coincidir con la QoS del suscriptor del grabador: si el grabador pide
+# TRANSIENT_LOCAL y aquí se publica VOLATILE, ROS 2 no los conecta.
+# Con TRANSIENT_LOCAL el último aviso se entrega también a un grabador que
+# arranque después de publicarlo.
+TRAJECTORY_QOS = QoSProfile(
+    depth=1,
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+)
 
 # Posición inicial común
 START_POSITION = [
@@ -50,7 +59,7 @@ class TrajectoryExecutor(ControlRobot):
         self.trajectory_publisher = self.create_publisher(
             String,
             TRAJECTORY_TOPIC,
-            PUBLISHER_QUEUE_SIZE,
+            TRAJECTORY_QOS,
         )
 
     def _publish_trajectory(self, trajectory_name: str) -> None:
