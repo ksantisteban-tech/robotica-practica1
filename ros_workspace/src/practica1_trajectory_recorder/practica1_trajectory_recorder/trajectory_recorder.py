@@ -45,7 +45,12 @@ ARM_JOINT_NAMES = (
 # El stamp de ROS 2 separa segundos y nanosegundos; este factor convierte los nanosegundos a segundos.
 NANOSECONDS_TO_SECONDS = 1e-9
 # Velocidad (rad/s) por debajo de la cual se considera que el robot está parado.
-MOVEMENT_VELOCITY_THRESHOLD = 1e-3
+# Medido en la simulación del UR3e: parado, todas las velocidades son exactamente
+# 0.0 (sin ruido); en movimiento, la menor velocidad no nula fue 1.01e-3 rad/s.
+# 1e-4 queda un orden de magnitud por debajo de ese mínimo para no perder el
+# principio ni el final de los movimientos, y sigue descartando cualquier
+# residuo numérico con el robot quieto.
+MOVEMENT_VELOCITY_THRESHOLD = 1e-4
 # Parámetro ROS con la carpeta donde se guardan los CSV, y su valor por defecto.
 # Por defecto se usa una carpeta del workspace porque está compartida con el host.
 OUTPUT_DIRECTORY_PARAMETER = "output_directory"
