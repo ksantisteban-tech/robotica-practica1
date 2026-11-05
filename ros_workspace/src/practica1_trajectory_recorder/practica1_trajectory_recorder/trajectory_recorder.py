@@ -1,47 +1,69 @@
 """Registro de datos cinemáticos de las articulaciones (posición, velocidad y aceleración)."""
 
-import threading
-from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Optional
 
+import rclpy
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
+from std_msgs.msg import String
+
+from practica1_trajectory_recorder.joint_sample import JointSample
+from practica1_trajectory_recorder.trajectory_csv_writer import TrajectoryCsvWriter
 
 # Topic donde el robot publica el estado de sus articulaciones.
 JOINT_STATES_TOPIC = "/joint_states"
+# Topic donde el nodo ejecutor anuncia qué trayectoria está ejecutando.
+CURRENT_TRAJECTORY_TOPIC = "/current_trajectory"
+# Valor que publica el ejecutor en CURRENT_TRAJECTORY_TOPIC cuando termina una trayectoria.
+NO_TRAJECTORY = ""
 # Número de mensajes que ROS 2 guarda en cola si el callback va más lento que la publicación.
 QUEUE_SIZE = 10
+# Con TRANSIENT_LOCAL el último mensaje publicado se entrega también a quien se
+# suscriba después, así no se pierde el aviso de inicio si el grabador arranca tarde.
+# Debe coincidir con la QoS del publicador del ejecutor o no se comunicarán.
+CURRENT_TRAJECTORY_QOS = QoSProfile(
+    depth=1,
+    reliability=ReliabilityPolicy.RELIABLE,
+    durability=DurabilityPolicy.TRANSIENT_LOCAL,
+)
+# Articulaciones del brazo UR3e. /joint_states puede incluir otras (la pinza),
+# que no forman parte del análisis.
+ARM_JOINT_NAMES = (
+    "shoulder_pan_joint",
+    "shoulder_lift_joint",
+    "elbow_joint",
+    "wrist_1_joint",
+    "wrist_2_joint",
+    "wrist_3_joint",
+)
 # El stamp de ROS 2 separa segundos y nanosegundos; este factor convierte los nanosegundos a segundos.
 NANOSECONDS_TO_SECONDS = 1e-9
 # Velocidad (rad/s) por debajo de la cual se considera que el robot está parado.
 MOVEMENT_VELOCITY_THRESHOLD = 1e-3
-
-
-@dataclass
-class JointSample:
-    """Estado cinemático de todas las articulaciones en un instante."""
-
-    timestamp: float
-    positions: Dict[str, float]
-    velocities: Dict[str, float]
-    accelerations: Dict[str, float]
+# Parámetro ROS con la carpeta donde se guardan los CSV, y su valor por defecto.
+# Por defecto se usa una carpeta del workspace porque está compartida con el host.
+OUTPUT_DIRECTORY_PARAMETER = "output_directory"
+DEFAULT_OUTPUT_DIRECTORY = str(Path.home() / "ros_workspace" / "trajectory_data")
+# Parámetro ROS que activa la "ingesta inteligente": si es True, no se guardan
+# las muestras en las que el robot está parado.
+RECORD_ONLY_WHEN_MOVING_PARAMETER = "record_only_when_moving"
+DEFAULT_RECORD_ONLY_WHEN_MOVING = False
 
 
 class TrajectoryRecorder(Node):
-    """Se suscribe a /joint_states y guarda las muestras por separado para cada trayectoria."""
+    """Graba los estados articulares por separado para cada trayectoria anunciada por el ejecutor."""
 
-    def __init__(self, record_only_when_moving: bool = False) -> None:
-        """Crea el nodo y su suscripción.
-
-        Args:
-            record_only_when_moving: si es True, se ignoran las muestras tomadas
-                mientras el robot está parado (reto opcional de "ingesta inteligente").
-        """
+    def __init__(self) -> None:
+        """Crea el nodo, lee sus parámetros y crea las suscripciones."""
         super().__init__("trajectory_recorder")
-        self._record_only_when_moving = record_only_when_moving
-        # El callback de ROS y el programa principal corren en hilos distintos,
-        # así que los datos compartidos se protegen con un lock.
-        self._lock = threading.Lock()
+        # Reto opcional de "ingesta inteligente": ignorar las muestras con el robot parado.
+        self._record_only_when_moving = self.declare_parameter(
+            RECORD_ONLY_WHEN_MOVING_PARAMETER, DEFAULT_RECORD_ONLY_WHEN_MOVING).value
+        if self._record_only_when_moving:
+            self.get_logger().info(
+                "Ingesta inteligente activada: se ignoran las muestras con el robot parado")
         # Muestras guardadas: nombre de trayectoria -> lista de muestras.
         self._trajectories: Dict[str, List[JointSample]] = {}
         # Trayectoria que se está grabando (None si no se graba ninguna).
@@ -51,34 +73,46 @@ class TrajectoryRecorder(Node):
         self._previous_velocities: Optional[Dict[str, float]] = None
         self._previous_timestamp: Optional[float] = None
 
+        output_directory = self.declare_parameter(
+            OUTPUT_DIRECTORY_PARAMETER, DEFAULT_OUTPUT_DIRECTORY).value
+        self._csv_writer = TrajectoryCsvWriter(Path(output_directory), ARM_JOINT_NAMES)
+
         self.create_subscription(
             JointState, JOINT_STATES_TOPIC, self._joint_state_callback, QUEUE_SIZE)
+        self.create_subscription(
+            String, CURRENT_TRAJECTORY_TOPIC, self._current_trajectory_callback,
+            CURRENT_TRAJECTORY_QOS)
 
-    def start_trajectory(self, name: str) -> None:
+    def _start_trajectory(self, name: str) -> None:
         """Empieza a grabar una trayectoria nueva, descartando datos previos con ese nombre."""
-        with self._lock:
-            self._trajectories[name] = []
-            self._active_trajectory = name
-            # Al inicio de una trayectoria no existe velocidad anterior.
-            self._previous_velocities = None
-            self._previous_timestamp = None
+        self._trajectories[name] = []
+        self._active_trajectory = name
+        # Al inicio de una trayectoria no existe velocidad anterior.
+        self._previous_velocities = None
+        self._previous_timestamp = None
+        self.get_logger().info(f"Grabando trayectoria '{name}'")
 
-    def stop_trajectory(self) -> None:
-        """Deja de grabar la trayectoria activa."""
-        with self._lock:
-            self._active_trajectory = None
+    def _stop_trajectory(self) -> None:
+        """Deja de grabar la trayectoria activa y guarda sus muestras en un CSV."""
+        if self._active_trajectory is None:
+            return
+        name = self._active_trajectory
+        self._active_trajectory = None
 
-    def get_samples(self, name: str) -> List[JointSample]:
-        """Devuelve una copia de las muestras grabadas para una trayectoria."""
-        with self._lock:
-            # Se devuelve una copia para que el hilo principal pueda recorrerla
-            # sin que el callback la modifique a la vez.
-            return list(self._trajectories.get(name, []))
+        samples = self._trajectories[name]
+        if not samples:
+            self.get_logger().warning(f"Trayectoria '{name}' sin muestras: no se guarda CSV")
+            return
+        file_path = self._csv_writer.write(name, samples)
+        self.get_logger().info(
+            f"Trayectoria '{name}' terminada: {len(samples)} muestras guardadas en {file_path}")
 
-    def get_trajectory_names(self) -> List[str]:
-        """Devuelve los nombres de todas las trayectorias grabadas."""
-        with self._lock:
-            return list(self._trajectories.keys())
+    def _current_trajectory_callback(self, msg: String) -> None:
+        """Inicia o detiene la grabación según la trayectoria anunciada por el ejecutor."""
+        if msg.data == NO_TRAJECTORY:
+            self._stop_trajectory()
+        else:
+            self._start_trajectory(msg.data)
 
     def _get_timestamp(self, msg: JointState) -> float:
         """Devuelve el tiempo del mensaje en segundos.
@@ -97,47 +131,67 @@ class TrajectoryRecorder(Node):
 
     def _joint_state_callback(self, msg: JointState) -> None:
         """Procesa un mensaje JointState y guarda una muestra si hay una trayectoria activa."""
+        if self._active_trajectory is None:
+            return
         # Sin velocidades (o con tamaño inconsistente) no se puede calcular nada útil.
         if not msg.velocity or len(msg.velocity) != len(msg.name):
             return
 
-        timestamp = self._get_timestamp(msg)
         # Se asocia cada valor a su articulación por nombre y no por índice,
         # porque el orden de las articulaciones en el mensaje no está garantizado.
-        positions = dict(zip(msg.name, msg.position))
-        velocities = dict(zip(msg.name, msg.velocity))
+        all_positions = dict(zip(msg.name, msg.position))
+        all_velocities = dict(zip(msg.name, msg.velocity))
+        # Algunos mensajes de /joint_states pueden traer solo otras articulaciones
+        # (por ejemplo la pinza); si falta alguna del brazo, el mensaje no sirve.
+        if not all(joint in all_velocities for joint in ARM_JOINT_NAMES):
+            return
+        positions = {joint: all_positions[joint] for joint in ARM_JOINT_NAMES}
+        velocities = {joint: all_velocities[joint] for joint in ARM_JOINT_NAMES}
+        timestamp = self._get_timestamp(msg)
 
-        with self._lock:
-            if self._active_trajectory is None:
-                return
+        previous_velocities = self._previous_velocities
+        previous_timestamp = self._previous_timestamp
+        # El estado anterior se actualiza siempre, aunque la muestra se
+        # descarte después, para no distorsionar las primeras aceleraciones.
+        self._previous_velocities = velocities
+        self._previous_timestamp = timestamp
 
-            previous_velocities = self._previous_velocities
-            previous_timestamp = self._previous_timestamp
-            # El estado anterior se actualiza siempre, aunque la muestra se
-            # descarte después, para no distorsionar las primeras aceleraciones.
-            self._previous_velocities = velocities
-            self._previous_timestamp = timestamp
+        # La primera muestra de una trayectoria no tiene velocidad anterior,
+        # así que no se puede calcular su aceleración: se descarta.
+        if previous_velocities is None or previous_timestamp is None:
+            return
 
-            # La primera muestra de una trayectoria no tiene velocidad anterior,
-            # así que no se puede calcular su aceleración: se descarta.
-            if previous_velocities is None or previous_timestamp is None:
-                return
+        delta_time = timestamp - previous_timestamp
+        # Timestamp repetido o que retrocede (ocurre en simulación): se evita
+        # dividir por cero o generar aceleraciones absurdas.
+        if delta_time <= 0.0:
+            return
 
-            delta_time = timestamp - previous_timestamp
-            # Timestamp repetido o que retrocede (ocurre en simulación): se evita
-            # dividir por cero o generar aceleraciones absurdas.
-            if delta_time <= 0.0:
-                return
+        # Ingesta inteligente: si el robot está parado, no se guarda nada.
+        if self._record_only_when_moving and not self._is_moving(velocities):
+            return
 
-            # Ingesta inteligente: si el robot está parado, no se guarda nada.
-            if self._record_only_when_moving and not self._is_moving(velocities):
-                return
+        # Aceleración = variación de velocidad / variación de tiempo (derivada numérica).
+        accelerations = {
+            joint: (velocities[joint] - previous_velocities[joint]) / delta_time
+            for joint in ARM_JOINT_NAMES
+        }
+        self._trajectories[self._active_trajectory].append(
+            JointSample(timestamp, positions, velocities, accelerations))
 
-            # Aceleración = variación de velocidad / variación de tiempo (derivada numérica).
-            accelerations = {
-                joint: (velocities[joint] - previous_velocities[joint]) / delta_time
-                for joint in velocities
-                if joint in previous_velocities
-            }
-            self._trajectories[self._active_trajectory].append(
-                JointSample(timestamp, positions, velocities, accelerations))
+
+def main() -> None:
+    """Arranca el nodo grabador y lo mantiene escuchando hasta pulsar Ctrl+C."""
+    rclpy.init()
+    recorder = TrajectoryRecorder()
+    try:
+        rclpy.spin(recorder)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        recorder.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()
