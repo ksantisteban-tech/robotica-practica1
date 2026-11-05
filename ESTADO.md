@@ -2,7 +2,7 @@
 
 Última actualización: 5/11/2026 · Plan original: <https://claude.ai/artifact/7TkGper7kgNUyFphY9Z1ov>
 
-> Este fichero es para ir siguiendo el trabajo entre las dos. Cuando acabes algo, marca la casilla y haz commit del cambio junto con tu código.
+> Este fichero es para ir siguiendo el trabajo en pareja. Cuando acabes algo, marca la casilla y haz commit del cambio junto con tu código.
 
 ## Resumen
 
@@ -14,7 +14,7 @@
 
 | Tarea | Quién | Estado |
 |---|---|---|
-| T0 Contrato de topics y comprobar `/joint_states` | las dos | ✅ |
+| T0 Contrato de topics y comprobar `/joint_states` | conjunta | ✅ |
 | T1 Ejecutor + trayectoria Joint | Ane | ✅ |
 | T2 Trayectoria Lineal | Ane | ✅ |
 | T3 Trayectoria Circular | Ane | ✅ |
@@ -23,7 +23,7 @@
 | T6 Ingesta inteligente (umbral justificado) | Keltse | ✅ |
 | T7 Paquete `practica1_interfaces` con `JointKinematics.msg` | Ane | ✅ |
 | T8 Publicar `/joint_kinematics` desde el grabador | Keltse | ✅ |
-| T9 Launch, README, limpieza, `colcon test` | las dos | ⏳ |
+| T9 Launch, README, limpieza, `colcon test` | conjunta | ⏳ |
 
 ## Pendiente (T9)
 
@@ -40,7 +40,7 @@
 - [ ] Completar `package.xml` y `setup.py` del ejecutor (`TODO` en descripción, maintainer, licencia).
 - [ ] Revisar picos de velocidad: en la circular se midieron ~6.7 rad/s en `shoulder_pan_joint` y `wrist_3_joint`, por encima de los límites del UR3e (~3.14 rad/s base, ~6.28 rad/s muñecas). Puede ser cosa de la simulación, pero conviene mirarlo (¿bajar el factor de velocidad en MoveIt?).
 
-### Las dos
+### Conjunto
 - [ ] README: cómo compilar y ejecutar, arquitectura, formato del CSV y del mensaje, justificación del umbral.
 - [ ] Prueba final de las tres trayectorias con el launch, con la ingesta activada y desactivada.
 - [ ] Revisar que todos los commits salen con nuestro usuario de GitHub.
