@@ -3,20 +3,20 @@
 <package format="3">
   <name>practica1_trajectory_recorder</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="laboratorio@todo.todo">laboratorio</maintainer>
-  <license>TODO: License declaration</license>
+  <description>Graba posición, velocidad y aceleración de las articulaciones del UR3e por trayectoria (CSV y topic /joint_kinematics), y launch de la práctica 1</description>
+  <maintainer email="k.santisteban@opendeusto.es">Keltse Santisteban</maintainer>
+  <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
-  <depend>control_msgs</depend>
-  <depend>moveit_msgs</depend>
-  <depend>geometry_msgs</depend>
-  <depend>shape_msgs</depend>
-  <depend>tf2_ros</depend>
   <depend>builtin_interfaces</depend>
   <depend>practica1_interfaces</depend>
+
+  <!-- Solo los usa el launch file. -->
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>practica1_trajectory_executor</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
