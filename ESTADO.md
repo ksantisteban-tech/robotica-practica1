@@ -28,10 +28,12 @@
 ## Pendiente (T9)
 
 ### Keltse
-- [ ] Launch file que arranque el grabador (con `record_only_when_moving` y `output_directory` como argumentos) y el ejecutor con la trayectoria elegida.
-- [ ] Grabador: cerrar limpio con Ctrl+C (capturar también `ExternalShutdownException`, ahora a veces sale una traza `RCLError`).
-- [ ] `practica1_trajectory_recorder` pasa `colcon test` (ver errores abajo).
-- [ ] Completar `package.xml` y `setup.py` del grabador (descripción, maintainer, licencia; ahora hay `TODO`).
+- [x] Launch file `practica1.launch.py` (en el paquete del grabador): arranca el grabador y ejecuta las trayectorias en orden, una tras otra; al acabar la última se cierra todo. Argumentos: `trajectories` (por defecto `joint,lineal,circular`), `record_only_when_moving`, `output_directory`.
+- [x] Grabador: cierra limpio con Ctrl+C y, si se para a mitad de una trayectoria, guarda en CSV lo grabado hasta ese momento.
+- [x] `practica1_trajectory_recorder` pasa `colcon test`.
+- [x] `package.xml` y `setup.py` del grabador completos (y quitadas dependencias que no usaba).
+
+> **Ane:** para que el launch funcione he tocado tu `main()` en `trajectory_executor.py`. `ros2 launch` añade `--ros-args ...` a la línea de comandos y `argparse` fallaba con `unrecognized arguments`. Ahora se quitan con `rclpy.utilities.remove_ros_args` antes de leer la trayectoria. `ros2 run ... trajectory_executor circular` sigue funcionando igual.
 
 ### Ane
 - [ ] `practica1_trajectory_executor` pasa `colcon test` (ver errores abajo).
@@ -83,8 +85,7 @@ Recuento por fichero:
 
 | Paquete | Fichero | Errores |
 |---|---|---|
-| recorder (Keltse) | `trajectory_recorder.py` | 17 Q000, 2 E501, 1 I100, 2 D213 |
-| recorder (Keltse) | `trajectory_csv_writer.py` | 10 Q000, 1 E501, docstrings (D213, D406, D407, D413) |
+| recorder (Keltse) | todos | ✅ ya pasa |
 | executor (Ane) | `trajectory_executor.py` | 41 Q000, 3 I100, 2 I201, 2 E501, 1 E302, 1 W292, docstrings (D213, D406, D407, D413) |
 | executor (Ane) | `control_robot.py` | 24 Q000, 2 I100, 1 E501, 1 E265 |
 
@@ -119,6 +120,11 @@ cd ~/ros_workspace
 colcon build --symlink-install
 source install/setup.bash
 
+# Opción A, todo de una vez con el launch (las tres trayectorias seguidas):
+ros2 launch practica1_trajectory_recorder practica1.launch.py record_only_when_moving:=true
+# solo algunas:  ... trajectories:=lineal,circular
+
+# Opción B, nodo a nodo:
 # terminal 1: grabador (ingesta inteligente opcional)
 ros2 run practica1_trajectory_recorder trajectory_recorder --ros-args -p record_only_when_moving:=true
 # terminal 2: ver el mensaje propio
