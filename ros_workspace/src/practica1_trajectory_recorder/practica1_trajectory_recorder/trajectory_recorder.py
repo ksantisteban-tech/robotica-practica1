@@ -3,6 +3,8 @@
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from builtin_interfaces.msg import Time
+from practica1_interfaces.msg import JointKinematics
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -16,6 +18,8 @@ from practica1_trajectory_recorder.trajectory_csv_writer import TrajectoryCsvWri
 JOINT_STATES_TOPIC = "/joint_states"
 # Topic donde el nodo ejecutor anuncia qué trayectoria está ejecutando.
 CURRENT_TRAJECTORY_TOPIC = "/current_trajectory"
+# Topic donde el grabador publica cada muestra guardada con el mensaje propio JointKinematics.
+JOINT_KINEMATICS_TOPIC = "/joint_kinematics"
 # Valor que publica el ejecutor en CURRENT_TRAJECTORY_TOPIC cuando termina una trayectoria.
 NO_TRAJECTORY = ""
 # Número de mensajes que ROS 2 guarda en cola si el callback va más lento que la publicación.
@@ -82,6 +86,8 @@ class TrajectoryRecorder(Node):
         self.create_subscription(
             String, CURRENT_TRAJECTORY_TOPIC, self._current_trajectory_callback,
             CURRENT_TRAJECTORY_QOS)
+        self._kinematics_publisher = self.create_publisher(
+            JointKinematics, JOINT_KINEMATICS_TOPIC, QUEUE_SIZE)
 
     def _start_trajectory(self, name: str) -> None:
         """Empieza a grabar una trayectoria nueva, descartando datos previos con ese nombre."""
@@ -114,8 +120,8 @@ class TrajectoryRecorder(Node):
         else:
             self._start_trajectory(msg.data)
 
-    def _get_timestamp(self, msg: JointState) -> float:
-        """Devuelve el tiempo del mensaje en segundos.
+    def _get_stamp(self, msg: JointState) -> Time:
+        """Devuelve la marca de tiempo del mensaje.
 
         Si el stamp viene vacío, usa el reloj del nodo (que respeta el tiempo
         de simulación si use_sim_time está activo).
@@ -123,7 +129,30 @@ class TrajectoryRecorder(Node):
         stamp = msg.header.stamp
         if stamp.sec == 0 and stamp.nanosec == 0:
             stamp = self.get_clock().now().to_msg()
+        return stamp
+
+    @staticmethod
+    def _stamp_to_seconds(stamp: Time) -> float:
+        """Convierte una marca de tiempo de ROS 2 a segundos en coma flotante."""
         return stamp.sec + stamp.nanosec * NANOSECONDS_TO_SECONDS
+
+    def _publish_kinematics(
+            self, trajectory_name: str, stamp: Time, sample: JointSample) -> None:
+        """Publica una muestra guardada como mensaje JointKinematics.
+
+        Se publica el stamp original (y no el float de la muestra) para no
+        perder precisión al reconvertir los segundos a sec/nanosec.
+        """
+        msg = JointKinematics()
+        msg.stamp = stamp
+        msg.trajectory_name = trajectory_name
+        msg.joint_names = list(ARM_JOINT_NAMES)
+        # Los tres arrays siguen el orden de joint_names: el receptor empareja
+        # cada valor con su articulación por índice.
+        msg.positions = [sample.positions[joint] for joint in ARM_JOINT_NAMES]
+        msg.velocities = [sample.velocities[joint] for joint in ARM_JOINT_NAMES]
+        msg.accelerations = [sample.accelerations[joint] for joint in ARM_JOINT_NAMES]
+        self._kinematics_publisher.publish(msg)
 
     def _is_moving(self, velocities: Dict[str, float]) -> bool:
         """Devuelve True si alguna articulación supera la velocidad umbral."""
@@ -147,7 +176,8 @@ class TrajectoryRecorder(Node):
             return
         positions = {joint: all_positions[joint] for joint in ARM_JOINT_NAMES}
         velocities = {joint: all_velocities[joint] for joint in ARM_JOINT_NAMES}
-        timestamp = self._get_timestamp(msg)
+        stamp = self._get_stamp(msg)
+        timestamp = self._stamp_to_seconds(stamp)
 
         previous_velocities = self._previous_velocities
         previous_timestamp = self._previous_timestamp
@@ -176,8 +206,9 @@ class TrajectoryRecorder(Node):
             joint: (velocities[joint] - previous_velocities[joint]) / delta_time
             for joint in ARM_JOINT_NAMES
         }
-        self._trajectories[self._active_trajectory].append(
-            JointSample(timestamp, positions, velocities, accelerations))
+        sample = JointSample(timestamp, positions, velocities, accelerations)
+        self._trajectories[self._active_trajectory].append(sample)
+        self._publish_kinematics(self._active_trajectory, stamp, sample)
 
 
 def main() -> None:
