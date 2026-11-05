@@ -2,10 +2,12 @@
 
 from math import cos, pi, sin
 import copy
+import sys
 
 import rclpy
 import argparse
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.utilities import remove_ros_args
 from std_msgs.msg import String
 
 from practica1_trajectory_executor.control_robot import ControlRobot
@@ -253,9 +255,12 @@ def main(args: list[str] | None = None) -> None:
         help="Tipo de trayectoria que se desea ejecutar",
     )
 
-    parsed_args = parser.parse_args(args)
+    # ros2 launch añade argumentos propios de ROS (--ros-args ...) que argparse
+    # no conoce: se quitan antes de leer los nuestros. argv[0] es el programa.
+    argv = remove_ros_args(sys.argv if args is None else args)
+    parsed_args = parser.parse_args(argv[1:])
 
-    rclpy.init()
+    rclpy.init(args=args)
     executor: TrajectoryExecutor | None = None
 
     try:
