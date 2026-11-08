@@ -1,21 +1,20 @@
-"""
-Módulo de control del robot UR3e mediante MoveIt 2.
+#!/usr/bin/python3
+"""Módulo de control del robot UR3e mediante MoveIt 2.
 
 Código base proporcionado por el profesor de Robótica del MUCSI.
 Reutilizado como interfaz de control para la práctica de trayectorias.
 """
 
-#!/usr/bin/python3
-
 import copy
+from math import pi
 import threading
 import time
-from math import pi
 from typing import List
 
-import rclpy
 from control_msgs.action import GripperCommand
+
 from geometry_msgs.msg import Pose, PoseStamped
+
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
     CollisionObject,
@@ -28,47 +27,53 @@ from moveit_msgs.msg import (
     RobotState,
 )
 from moveit_msgs.srv import ApplyPlanningScene, GetCartesianPath
+
+import rclpy
 from rclpy.action import ActionClient
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+
 from sensor_msgs.msg import JointState
+
 from shape_msgs.msg import SolidPrimitive
+
 from tf2_ros import Buffer, TransformListener
 
-SISTEMA_REFERENCIA = "world"  # En ROS 2 el sistema de referencia raíz del robot es "world"
-GRUPO = "robot"
-EFECTOR_FINAL = "wrist_3_link"
-ARTICULACIONES = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
-                  "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
+
+SISTEMA_REFERENCIA = 'world'  # En ROS 2 el sistema de referencia raíz del robot es 'world'
+GRUPO = 'robot'
+EFECTOR_FINAL = 'wrist_3_link'
+ARTICULACIONES = ['shoulder_pan_joint', 'shoulder_lift_joint', 'elbow_joint',
+                  'wrist_1_joint', 'wrist_2_joint', 'wrist_3_joint']
 FACTOR_ESCALA = 0.1  # Velocidad y aceleración máximas (fracción de las máximas del robot)
 
 
 class ControlRobot(Node):
     """Control del robot con MoveIt 2 a través de sus acciones y servicios (move_group)."""
 
-    def __init__(self, id_robot: str = "") -> None:
+    def __init__(self, id_robot: str = '') -> None:
         """id_robot: "" para un robot individual, o "203", "204"... en las escenas con dos robots."""
-        super().__init__("control_robot")
+        super().__init__('control_robot')
         if id_robot:
-            self.group_name = f"robot_{id_robot}"
-            self.efector_final = f"{id_robot}_{EFECTOR_FINAL}"
-            self.articulaciones = [f"{id_robot}_{j}" for j in ARTICULACIONES]
-            accion_pinza = f"robot_{id_robot}/rg2_action_server"
+            self.group_name = f'robot_{id_robot}'
+            self.efector_final = f'{id_robot}_{EFECTOR_FINAL}'
+            self.articulaciones = [f'{id_robot}_{j}' for j in ARTICULACIONES]
+            accion_pinza = f'robot_{id_robot}/rg2_action_server'
         else:
             self.group_name = GRUPO
             self.efector_final = EFECTOR_FINAL
             self.articulaciones = list(ARTICULACIONES)
-            accion_pinza = "rg2_action_server"
+            accion_pinza = 'rg2_action_server'
         self.__estado_articulaciones = {}
 
-        self.create_subscription(JointState, "/joint_states", self.__cb_joint_states, 10)
+        self.create_subscription(JointState, '/joint_states', self.__cb_joint_states, 10)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
-        self.move_group_client = ActionClient(self, MoveGroup, "move_action")
-        self.execute_client = ActionClient(self, ExecuteTrajectory, "execute_trajectory")
-        self.cartesian_client = self.create_client(GetCartesianPath, "compute_cartesian_path")
-        self.scene_client = self.create_client(ApplyPlanningScene, "apply_planning_scene")
+        self.move_group_client = ActionClient(self, MoveGroup, 'move_action')
+        self.execute_client = ActionClient(self, ExecuteTrajectory, 'execute_trajectory')
+        self.cartesian_client = self.create_client(GetCartesianPath, 'compute_cartesian_path')
+        self.scene_client = self.create_client(ApplyPlanningScene, 'apply_planning_scene')
         self.gripper_action_client = ActionClient(self, GripperCommand, accion_pinza)
 
         # Se atienden los callbacks (joint_states, tf, ...) en un hilo aparte
@@ -76,7 +81,7 @@ class ControlRobot(Node):
         self.ejecutor.add_node(self)
         threading.Thread(target=self.ejecutor.spin, daemon=True).start()
 
-        self.get_logger().info("Esperando a MoveIt (move_group)...")
+        self.get_logger().info('Esperando a MoveIt (move_group)...')
         self.move_group_client.wait_for_server()
         self.execute_client.wait_for_server()
         self.cartesian_client.wait_for_service()
@@ -97,6 +102,7 @@ class ControlRobot(Node):
         return future.result()
 
     def articulaciones_actuales(self) -> list:
+        """Obtiene las posiciones actuales de las articulaciones del robot."""
         return [self.__estado_articulaciones[j] for j in self.articulaciones]
 
     def __ir_a(self, restricciones: Constraints, wait: bool) -> bool:
@@ -121,6 +127,7 @@ class ControlRobot(Node):
         return resultado.error_code.val == MoveItErrorCodes.SUCCESS
 
     def mover_articulaciones(self, joint_goal: List[float], wait: bool = True) -> bool:
+        """Mueve el robot a la configuración articular indicada."""
         restricciones = Constraints()
         for nombre, valor in zip(self.articulaciones, joint_goal):
             restricciones.joint_constraints.append(JointConstraint(
@@ -129,6 +136,7 @@ class ControlRobot(Node):
         return self.__ir_a(restricciones, wait)
 
     def pose_actual(self) -> Pose:
+        """Obtiene la pose actual del efector final del robot."""
         transformacion = self.tf_buffer.lookup_transform(
             SISTEMA_REFERENCIA, self.efector_final, rclpy.time.Time(),
             timeout=rclpy.duration.Duration(seconds=5.0))
@@ -140,12 +148,14 @@ class ControlRobot(Node):
         return pose
 
     def pose_a_stamped(self, pose: Pose) -> PoseStamped:
+        """Convierte una pose en una PoseStamped con el sistema de referencia del robot."""
         pose_stamped = PoseStamped()
         pose_stamped.header.frame_id = SISTEMA_REFERENCIA
         pose_stamped.pose = pose
         return pose_stamped
 
     def mover_a_pose(self, pose_goal: Pose, wait: bool = True) -> bool:
+        """Mueve el efector final a la pose indicada."""
         restriccion_posicion = PositionConstraint()
         restriccion_posicion.header.frame_id = SISTEMA_REFERENCIA
         restriccion_posicion.link_name = self.efector_final
@@ -170,6 +180,7 @@ class ControlRobot(Node):
 
     def añadir_caja_a_escena_de_planificacion(self, pose_caja: Pose, name: str,
                                               tamaño: tuple = (.1, .1, .1)) -> None:
+        """Añade una caja de colisión a la escena de planificación."""
         caja = CollisionObject()
         caja.id = name
         caja.header.frame_id = SISTEMA_REFERENCIA
@@ -185,6 +196,7 @@ class ControlRobot(Node):
         self.__esperar(self.scene_client.call_async(peticion))
 
     def mover_trayectoria(self, poses: List[Pose], wait: bool = True) -> bool:
+        """Planifica y ejecuta una trayectoria cartesiana mediante una lista de poses."""
         poses_aux = copy.deepcopy(poses)
         poses_aux.insert(0, self.pose_actual())
 
@@ -202,7 +214,7 @@ class ControlRobot(Node):
         respuesta = self.__esperar(self.cartesian_client.call_async(peticion))
 
         self.get_logger().info(
-            f"Porcentaje de trayectoria planificada: {respuesta.fraction:.2%}"
+            f'Porcentaje de trayectoria planificada: {respuesta.fraction:.2%}'
         )
 
         if respuesta.fraction != 1.0:
@@ -219,12 +231,14 @@ class ControlRobot(Node):
         return resultado.error_code.val == MoveItErrorCodes.SUCCESS
 
     def añadir_suelo(self) -> None:
+        """Añade un objeto de colisión que representa el suelo."""
         pose_suelo = Pose()
         pose_suelo.position.z = -0.026
         pose_suelo.orientation.w = 1.0
-        self.añadir_caja_a_escena_de_planificacion(pose_suelo, "suelo", (2, 2, .05))
+        self.añadir_caja_a_escena_de_planificacion(pose_suelo, 'suelo', (2, 2, .05))
 
     def mover_pinza(self, anchura_dedos: float, fuerza: float) -> bool:
+        """Envía una orden de apertura y fuerza a la pinza del robot."""
         self.gripper_action_client.wait_for_server()
         goal = GripperCommand.Goal()
         goal.command.position = anchura_dedos

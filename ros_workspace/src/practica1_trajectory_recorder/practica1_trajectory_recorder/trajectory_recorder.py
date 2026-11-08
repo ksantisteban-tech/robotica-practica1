@@ -4,14 +4,21 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from builtin_interfaces.msg import Time
+
 from practica1_interfaces.msg import JointKinematics
+
 from practica1_trajectory_recorder.joint_sample import JointSample
-from practica1_trajectory_recorder.trajectory_csv_writer import TrajectoryCsvWriter
+from practica1_trajectory_recorder.trajectory_csv_writer import (
+    TrajectoryCsvWriter,
+)
+
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+
 from sensor_msgs.msg import JointState
+
 from std_msgs.msg import String
 
 # Topic donde el robot publica el estado de sus articulaciones.

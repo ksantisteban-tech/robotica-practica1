@@ -1,19 +1,20 @@
 """Nodo ROS 2 encargado de ejecutar trayectorias del robot UR3e."""
 
-from math import cos, pi, sin
-import copy
-import sys
-
-import rclpy
 import argparse
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from rclpy.utilities import remove_ros_args
-from std_msgs.msg import String
+import copy
+from math import cos, pi, sin
+import sys
 
 from practica1_trajectory_executor.control_robot import ControlRobot
 
+import rclpy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.utilities import remove_ros_args
 
-TRAJECTORY_TOPIC = "/current_trajectory"
+from std_msgs.msg import String
+
+
+TRAJECTORY_TOPIC = '/current_trajectory'
 # Debe coincidir con la QoS del suscriptor del grabador: si el grabador pide
 # TRANSIENT_LOCAL y aquí se publica VOLATILE, ROS 2 no los conecta.
 # Con TRANSIENT_LOCAL el último aviso se entrega también a un grabador que
@@ -51,6 +52,7 @@ LINEAR_DISTANCE = 0.15  # Desplazamiento en metros
 CIRCULAR_RADIUS = 0.06
 CIRCULAR_NUM_POINTS = 36
 
+
 class TrajectoryExecutor(ControlRobot):
     """Ejecuta trayectorias y comunica cuál se encuentra activa."""
 
@@ -68,7 +70,8 @@ class TrajectoryExecutor(ControlRobot):
         """Publica el identificador de la trayectoria activa.
 
         Args:
-            trajectory_name: Nombre de la trayectoria o cadena vacía cuando no existe ninguna trayectoria activa.
+            trajectory_name: Nombre de la trayectoria o cadena vacía
+                cuando no existe ninguna trayectoria activa.
         """
         message = String()
         message.data = trajectory_name
@@ -80,41 +83,43 @@ class TrajectoryExecutor(ControlRobot):
         )
 
     def execute_joint(self) -> bool:
-        """Ejecuta una trayectoria articular entre dos configuraciones conocidas.
+        """Ejecuta una trayectoria articular.
+
+        El movimiento se realiza entre dos configuraciones conocidas.
 
         Returns:
             True si el movimiento se completa correctamente.
             False si MoveIt informa de un fallo.
         """
-        self.get_logger().info("Situando el robot en la posición inicial")
+        self.get_logger().info('Situando el robot en la posición inicial')
 
         # Posicionamiento previo (no forma parte de la trayectoria registrada)
         if not self.mover_articulaciones(START_POSITION, wait=True):
             self.get_logger().error(
-                "No se ha podido alcanzar la configuración inicial"
+                'No se ha podido alcanzar la configuración inicial'
             )
             return False
 
-        self.get_logger().info("Iniciando trayectoria Joint")
-        self._publish_trajectory("joint")
+        self.get_logger().info('Iniciando trayectoria Joint')
+        self._publish_trajectory('joint')
 
         try:
             success = self.mover_articulaciones(JOINT_END, wait=True)
 
             if success:
                 self.get_logger().info(
-                    "Trayectoria Joint completada correctamente"
+                    'Trayectoria Joint completada correctamente'
                 )
             else:
                 self.get_logger().error(
-                    "No se ha podido completar la trayectoria Joint"
+                    'No se ha podido completar la trayectoria Joint'
                 )
 
             return success
 
         finally:
             # Comunicar el fin de la trayectoria (incluso si ocurre un error)
-            self._publish_trajectory("")
+            self._publish_trajectory('')
 
     def execute_linear(self) -> bool:
         """Ejecuta una trayectoria cartesiana lineal en el eje X.
@@ -123,12 +128,12 @@ class TrajectoryExecutor(ControlRobot):
             True si la trayectoria se completa correctamente.
             False si MoveIt informa de un fallo.
         """
-        self.get_logger().info("Situando el robot en la posición inicial")
+        self.get_logger().info('Situando el robot en la posición inicial')
 
         # Situar el robot en una configuración conocida antes de registrar.
         if not self.mover_articulaciones(START_POSITION, wait=True):
             self.get_logger().error(
-                "No se ha podido alcanzar la configuración inicial"
+                'No se ha podido alcanzar la configuración inicial'
             )
             return False
 
@@ -139,46 +144,46 @@ class TrajectoryExecutor(ControlRobot):
         pose_inicial = self.pose_actual()
 
         self.get_logger().info(
-            f"Pose inicial: "
-            f"x={pose_inicial.position.x:.4f}, "
-            f"y={pose_inicial.position.y:.4f}, "
-            f"z={pose_inicial.position.z:.4f}"
+            f'Pose inicial: '
+            f'x={pose_inicial.position.x:.4f}, '
+            f'y={pose_inicial.position.y:.4f}, '
+            f'z={pose_inicial.position.z:.4f}'
         )
 
         self.get_logger().info(
-            f"Articulaciones actuales: {self.articulaciones_actuales()}"
+            f'Articulaciones actuales: {self.articulaciones_actuales()}'
         )
 
         pose_final = self.pose_actual()
         pose_final.position.x += LINEAR_DISTANCE
 
         self.get_logger().info(
-            f"Pose final: "
-            f"x={pose_final.position.x:.4f}, "
-            f"y={pose_final.position.y:.4f}, "
-            f"z={pose_final.position.z:.4f}"
+            f'Pose final: '
+            f'x={pose_final.position.x:.4f}, '
+            f'y={pose_final.position.y:.4f}, '
+            f'z={pose_final.position.z:.4f}'
         )
 
-        self.get_logger().info("Iniciando trayectoria Lineal")
-        self._publish_trajectory("lineal")
+        self.get_logger().info('Iniciando trayectoria Lineal')
+        self._publish_trajectory('lineal')
 
         try:
             success = self.mover_trayectoria([pose_final], wait=True)
 
             if success:
                 self.get_logger().info(
-                    "Trayectoria Lineal completada correctamente"
+                    'Trayectoria Lineal completada correctamente'
                 )
             else:
                 self.get_logger().error(
-                    "No se ha podido completar la trayectoria Lineal"
+                    'No se ha podido completar la trayectoria Lineal'
                 )
 
             return success
 
         finally:
             # Indicar que ya no hay ninguna trayectoria activa.
-            self._publish_trajectory("")
+            self._publish_trajectory('')
 
     def execute_circular(self) -> bool:
         """Ejecuta una trayectoria cartesiana circular en el plano XY.
@@ -190,12 +195,12 @@ class TrajectoryExecutor(ControlRobot):
             True si la trayectoria se completa correctamente.
             False si MoveIt informa de un fallo.
         """
-        self.get_logger().info("Situando el robot en la posición inicial")
+        self.get_logger().info('Situando el robot en la posición inicial')
 
         # Posicionamiento previo (no forma parte de la trayectoria registrada).
         if not self.mover_articulaciones(START_POSITION, wait=True):
             self.get_logger().error(
-                "No se ha podido alcanzar la configuración inicial"
+                'No se ha podido alcanzar la configuración inicial'
             )
             return False
 
@@ -210,7 +215,9 @@ class TrajectoryExecutor(ControlRobot):
         for i in range(1, CIRCULAR_NUM_POINTS + 1):
             theta = 2 * pi * i / CIRCULAR_NUM_POINTS
 
-            pose = copy.deepcopy(pose_inicial)  # Para crear una pose nueva a partir de la inicial y no llamar a self.pose_actual() en cada iteración
+            # Crear una pose independiente para no llamar a pose_actual()
+            # en cada iteración
+            pose = copy.deepcopy(pose_inicial)
             pose.position.x = centro_x + CIRCULAR_RADIUS * cos(theta)
             pose.position.y = centro_y + CIRCULAR_RADIUS * sin(theta)
             pose.position.z = pose_inicial.position.z
@@ -218,25 +225,25 @@ class TrajectoryExecutor(ControlRobot):
 
             poses.append(pose)
 
-        self.get_logger().info("Iniciando trayectoria Circular")
-        self._publish_trajectory("circular")
+        self.get_logger().info('Iniciando trayectoria Circular')
+        self._publish_trajectory('circular')
 
         try:
             success = self.mover_trayectoria(poses, wait=True)
 
             if success:
                 self.get_logger().info(
-                    "Trayectoria Circular completada correctamente"
+                    'Trayectoria Circular completada correctamente'
                 )
             else:
                 self.get_logger().error(
-                    "No se ha podido completar la trayectoria Circular"
+                    'No se ha podido completar la trayectoria Circular'
                 )
 
             return success
 
         finally:
-            self._publish_trajectory("")
+            self._publish_trajectory('')
 
     def shutdown(self) -> None:
         """Detiene el ejecutor ROS 2 y libera los recursos del nodo."""
@@ -247,12 +254,12 @@ class TrajectoryExecutor(ControlRobot):
 def main(args: list[str] | None = None) -> None:
     """Inicializa ROS 2 y ejecuta la trayectoria seleccionada."""
     parser = argparse.ArgumentParser(
-        description="Ejecutor de trayectorias del robot UR3e"
+        description='Ejecutor de trayectorias del robot UR3e'
     )
     parser.add_argument(
-        "trajectory",
-        choices=["joint", "lineal", "circular"],
-        help="Tipo de trayectoria que se desea ejecutar",
+        'trajectory',
+        choices=['joint', 'lineal', 'circular'],
+        help='Tipo de trayectoria que se desea ejecutar',
     )
 
     # ros2 launch añade argumentos propios de ROS (--ros-args ...) que argparse
@@ -266,11 +273,11 @@ def main(args: list[str] | None = None) -> None:
     try:
         executor = TrajectoryExecutor()
 
-        if parsed_args.trajectory == "joint":
+        if parsed_args.trajectory == 'joint':
             executor.execute_joint()
-        elif parsed_args.trajectory == "lineal":
+        elif parsed_args.trajectory == 'lineal':
             executor.execute_linear()
-        elif parsed_args.trajectory == "circular":
+        elif parsed_args.trajectory == 'circular':
             executor.execute_circular()
 
     finally:
@@ -279,5 +286,5 @@ def main(args: list[str] | None = None) -> None:
         rclpy.try_shutdown()
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()

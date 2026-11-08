@@ -27,7 +27,7 @@ Robótica y Automatización Inteligente · MUCSI · Universidad de Deusto · ROS
 
 ## Arquitectura
 
-Dos nodos que solo se comunican por topics: uno **mueve** el robot y el otro **escucha y graba**. Así el grabador no depende de cómo se generan las trayectorias.
+El ejecutor y el grabador se comunican exclusivamente mediante topics. El ejecutor utiliza las acciones y servicios de MoveIt 2 para planificar y ejecutar los movimientos, mientras que el grabador recibe los estados articulares y los almacena de forma independiente.
 
 ```
  Simulación UR3e + MoveIt ──── /joint_states ─────────────▶ trajectory_recorder ── /joint_kinematics ──▶
@@ -113,6 +113,8 @@ ros2 run practica1_trajectory_recorder trajectory_recorder --ros-args -p record_
 ros2 run practica1_trajectory_executor trajectory_executor circular      # joint | lineal | circular
 ros2 topic echo /joint_kinematics
 ```
+
+Para ejecutar los nodos por separado, utiliza terminales diferentes dentro del contenedor: una para el grabador, otra para el ejecutor y, opcionalmente, una tercera para consultar /joint_kinematics.
 
 ## Datos generados
 
