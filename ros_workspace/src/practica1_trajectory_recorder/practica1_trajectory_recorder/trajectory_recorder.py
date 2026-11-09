@@ -16,6 +16,7 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.signals import SignalHandlerOptions
 
 from sensor_msgs.msg import JointState
 
@@ -237,7 +238,10 @@ class TrajectoryRecorder(Node):
 
 def main() -> None:
     """Arranca el nodo grabador y lo mantiene escuchando hasta pulsar Ctrl+C."""
-    rclpy.init()
+    # Sin el manejador de señales de rclpy, Ctrl+C solo lanza KeyboardInterrupt y
+    # el contexto de ROS sigue activo hasta try_shutdown(). Así el aviso de
+    # guardado del finally también llega a /rosout en lugar de dar un error.
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     recorder = TrajectoryRecorder()
     try:
         rclpy.spin(recorder)
