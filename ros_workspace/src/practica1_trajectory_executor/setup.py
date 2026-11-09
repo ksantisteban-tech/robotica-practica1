@@ -13,9 +13,10 @@ setup(
     ],
     install_requires=['setuptools'],
     zip_safe=True,
-    maintainer='laboratorio',
-    maintainer_email='laboratorio@todo.todo',
-    description='TODO: Package description',
+    maintainer='Ane Aizpuru',
+    maintainer_email='ane.aizpuru@opendeusto.es',
+    description='Ejecuta con MoveIt 2 las trayectorias Joint, Lineal y Circular del UR3e '
+                'y anuncia la trayectoria activa en /current_trajectory',
     license='Apache-2.0',
     extras_require={
         'test': [

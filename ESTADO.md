@@ -9,7 +9,8 @@
 - Todas las tareas de mínimos y opcionales (T1–T8) están hechas y unidas en `main`.
 - Prueba final completa el 8/11 sobre `main` (commit `17a4043`), en la simulación del 203 (detalle abajo).
 - Los dos paquetes pasan `colcon test`.
-- **Falta** completar `package.xml` y `setup.py` del ejecutor y revisar el último punto de Ane.
+- `package.xml` y `setup.py` de los dos paquetes están completos.
+- **Queda** confirmar la fecha límite y no hacer commits después.
 
 ## Prueba final (8/11)
 
@@ -36,7 +37,7 @@
 | T6 Ingesta inteligente (umbral justificado) | Keltse | ✅ |
 | T7 Paquete `practica1_interfaces` con `JointKinematics.msg` | Ane | ✅ |
 | T8 Publicar `/joint_kinematics` desde el grabador | Keltse | ✅ |
-| T9 Launch, README, limpieza, `colcon test` | conjunta | ⏳ casi |
+| T9 Launch, README, limpieza, `colcon test` | conjunta | ✅ |
 
 ## Pendiente (T9)
 
@@ -51,9 +52,9 @@
 
 ### Ane
 - [x] `practica1_trajectory_executor` pasa `colcon test`. Después de tu commit del 8/11 quedaban 17 errores de docstrings y de una línea larga. Los arregló Keltse (solo docstrings en formato NumPy, sin tocar la lógica).
-- [ ] Completar `package.xml` y `setup.py` del ejecutor (`TODO` en descripción, maintainer, licencia).
-- [ ] Revisar picos de velocidad. Con los CSV del 8/11 parecen cosa de la simulación: en la Joint la mediana del codo es 0,31 rad/s, pero hay 34 muestras sueltas de 1985 por encima de 3,14 rad/s (máximo 11,4 rad/s). La posición salta 0,009 rad en 0,7 ms y las muestras de alrededor están a menos de 0,4 rad/s. Ya está en «Limitaciones conocidas» del README. Si estás de acuerdo, marca esto como hecho; no parece que haga falta cambiar `FACTOR_ESCALA`.
-- [ ] Opcional: al cerrarse, el ejecutor a veces escribe `The following exception was never retrieved: cannot use Destroyable because destruction was requested`. El proceso termina bien, pero sale en la demo.
+- [x] Completar `package.xml` y `setup.py` del ejecutor (descripción y maintainer; lo hizo Keltse).
+- [x] Revisar picos de velocidad. Con los CSV del 8/11 son cosa de la simulación: en la Joint la mediana del codo es 0,31 rad/s, pero hay 34 muestras sueltas de 1985 por encima de 3,14 rad/s (máximo 11,4 rad/s). En el máximo, la posición salta 0,009 rad en 0,7 ms y las muestras de alrededor están a menos de 0,4 rad/s. Está en «Limitaciones conocidas» del README; no se cambia `FACTOR_ESCALA`.
+- [ ] Opcional, sin resolver: al cerrarse, el ejecutor a veces escribe `The following exception was never retrieved: cannot use Destroyable because destruction was requested` (2 de 6 ejecuciones el 9/11). El proceso termina bien. Se probó a esperar al hilo del executor con `join()` antes de `destroy_node()` y siguió saliendo (1 de 6), así que se descartó ese cambio.
 
 ### Conjunto
 - [x] README: cómo compilar y ejecutar, arquitectura, formato del CSV y del mensaje, justificación del umbral y limitaciones.
