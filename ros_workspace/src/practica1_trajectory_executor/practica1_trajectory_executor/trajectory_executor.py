@@ -67,11 +67,15 @@ class TrajectoryExecutor(ControlRobot):
         )
 
     def _publish_trajectory(self, trajectory_name: str) -> None:
-        """Publica el identificador de la trayectoria activa.
+        """
+        Publica el identificador de la trayectoria activa.
 
-        Args:
-            trajectory_name: Nombre de la trayectoria o cadena vacía
-                cuando no existe ninguna trayectoria activa.
+        Parameters
+        ----------
+        trajectory_name : str
+            Nombre de la trayectoria o cadena vacía cuando no existe
+            ninguna trayectoria activa.
+
         """
         message = String()
         message.data = trajectory_name
@@ -83,13 +87,17 @@ class TrajectoryExecutor(ControlRobot):
         )
 
     def execute_joint(self) -> bool:
-        """Ejecuta una trayectoria articular.
+        """
+        Ejecuta una trayectoria articular.
 
         El movimiento se realiza entre dos configuraciones conocidas.
 
-        Returns:
-            True si el movimiento se completa correctamente.
-            False si MoveIt informa de un fallo.
+        Returns
+        -------
+        bool
+            True si el movimiento se completa correctamente, False si
+            MoveIt informa de un fallo.
+
         """
         self.get_logger().info('Situando el robot en la posición inicial')
 
@@ -122,11 +130,15 @@ class TrajectoryExecutor(ControlRobot):
             self._publish_trajectory('')
 
     def execute_linear(self) -> bool:
-        """Ejecuta una trayectoria cartesiana lineal en el eje X.
+        """
+        Ejecuta una trayectoria cartesiana lineal en el eje X.
 
-        Returns:
-            True si la trayectoria se completa correctamente.
-            False si MoveIt informa de un fallo.
+        Returns
+        -------
+        bool
+            True si la trayectoria se completa correctamente, False si
+            MoveIt informa de un fallo.
+
         """
         self.get_logger().info('Situando el robot en la posición inicial')
 
@@ -186,14 +198,18 @@ class TrajectoryExecutor(ControlRobot):
             self._publish_trajectory('')
 
     def execute_circular(self) -> bool:
-        """Ejecuta una trayectoria cartesiana circular en el plano XY.
+        """
+        Ejecuta una trayectoria cartesiana circular en el plano XY.
 
         La trayectoria comienza y termina en la misma posición,
         manteniendo constante la orientación del efector.
 
-        Returns:
-            True si la trayectoria se completa correctamente.
-            False si MoveIt informa de un fallo.
+        Returns
+        -------
+        bool
+            True si la trayectoria se completa correctamente, False si
+            MoveIt informa de un fallo.
+
         """
         self.get_logger().info('Situando el robot en la posición inicial')
 

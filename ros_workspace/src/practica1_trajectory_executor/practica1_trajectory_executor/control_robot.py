@@ -1,5 +1,6 @@
 #!/usr/bin/python3
-"""Módulo de control del robot UR3e mediante MoveIt 2.
+"""
+Módulo de control del robot UR3e mediante MoveIt 2.
 
 Código base proporcionado por el profesor de Robótica del MUCSI.
 Reutilizado como interfaz de control para la práctica de trayectorias.
@@ -52,7 +53,16 @@ class ControlRobot(Node):
     """Control del robot con MoveIt 2 a través de sus acciones y servicios (move_group)."""
 
     def __init__(self, id_robot: str = '') -> None:
-        """id_robot: "" para un robot individual, o "203", "204"... en las escenas con dos robots."""
+        """
+        Inicializa el nodo y los clientes de MoveIt.
+
+        Parameters
+        ----------
+        id_robot : str
+            Cadena vacía para un robot individual, o '203', '204'... en las
+            escenas con dos robots.
+
+        """
         super().__init__('control_robot')
         if id_robot:
             self.group_name = f'robot_{id_robot}'
