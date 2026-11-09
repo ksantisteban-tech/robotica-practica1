@@ -152,6 +152,9 @@ colcon test-result --verbose
 
 - La aceleración es una derivada numérica de la velocidad, así que amplifica el ruido: es útil para ver la forma del perfil, no como medida precisa.
 - La ingesta inteligente decide muestra a muestra; con el robot real convendría añadir histéresis para que el ruido no corte la grabación a trozos.
+- La simulación publica de vez en cuando muestras sueltas con velocidades irreales. En la Joint del 8/11, la velocidad del codo tiene una mediana de 0,31 rad/s (la media real, posición recorrida entre tiempo, es 0,28 rad/s), pero 34 de 1985 muestras pasan de 3,14 rad/s, con un máximo de 11,4 rad/s. En ese máximo, la muestra anterior marca 0,02 rad/s y la siguiente 0,12 rad/s, y la posición salta 0,009 rad en 0,7 ms. Son saltos de la simulación, no movimientos reales del robot, y como la aceleración se deriva de la velocidad, también producen picos de aceleración. Se guardan tal cual, sin filtrar.
+- La simulación depende de la CPU del equipo. En una prueba del 8/11, la simulación dejó de publicar `/joint_states` durante 5,6 s en mitad de la Lineal; el controlador detectó que el codo se había quedado 0,206 rad por detrás (tolerancia: 0,2 rad) y abortó la trayectoria. Al repetirla funcionó. Si una trayectoria falla así, basta con relanzarla (`trajectories:=lineal`) con el equipo menos cargado.
+- El número de muestras de un CSV depende de la frecuencia a la que la simulación publica `/joint_states` (entre unas 360 y 450 por segundo en nuestras pruebas, según la carga). Para comparar ejecuciones, hay que fijarse en la duración y en las muestras con el robot parado, no en el total.
 
 ## Autoría
 

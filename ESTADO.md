@@ -1,14 +1,27 @@
 # Estado de la Práctica 1 (UR3e · ROS 2 Jazzy)
 
-Última actualización: 5/11/2026 · Plan original: <https://claude.ai/artifact/7TkGper7kgNUyFphY9Z1ov>
+Última actualización: 9/11/2026 · Plan original: <https://claude.ai/artifact/7TkGper7kgNUyFphY9Z1ov>
 
 > Este fichero es para ir siguiendo el trabajo en pareja. Cuando acabes algo, marca la casilla y haz commit del cambio junto con tu código.
 
 ## Resumen
 
 - Todas las tareas de mínimos y opcionales (T1–T8) están hechas y unidas en `main`.
-- Probado de principio a fin en la simulación del 203: el ejecutor mueve el robot, el grabador recibe `/current_trajectory`, guarda un CSV por trayectoria y publica `/joint_kinematics`.
-- **Falta T9**: launch file, README, limpieza y conseguir que `colcon test` pase.
+- Prueba final completa el 8/11 sobre `main` (commit `17a4043`), en la simulación del 203 (detalle abajo).
+- Los dos paquetes pasan `colcon test`.
+- **Falta** completar `package.xml` y `setup.py` del ejecutor y revisar el último punto de Ane.
+
+## Prueba final (8/11)
+
+| Comprobación | Resultado |
+|---|---|
+| `colcon build` (5 paquetes) | ✅ |
+| Launch con las 3 trayectorias, sin ingesta inteligente | ✅ Joint y Circular a la primera. La Lineal se abortó una vez porque la simulación se congeló 5,6 s (ver README, «Limitaciones conocidas»); al repetirla funcionó |
+| Launch con ingesta inteligente | ✅ 0 muestras con el robot parado (sin ella: 66 en la Joint, 54 en la Lineal y 153 en la Circular) |
+| `ros2 topic echo /joint_kinematics` | ✅ mensaje completo |
+| `rqt_graph` | ✅ coincide con el esquema del README (para ver `/current_trajectory` sin el ejecutor vivo, desmarcar *Hide: Dead sinks*) |
+| Ctrl+C a mitad de una trayectoria | ✅ guarda lo grabado hasta ese momento, sin trazas ni avisos |
+| `colcon test` en los dos paquetes | ✅ |
 
 ## Tareas
 
@@ -23,7 +36,7 @@
 | T6 Ingesta inteligente (umbral justificado) | Keltse | ✅ |
 | T7 Paquete `practica1_interfaces` con `JointKinematics.msg` | Ane | ✅ |
 | T8 Publicar `/joint_kinematics` desde el grabador | Keltse | ✅ |
-| T9 Launch, README, limpieza, `colcon test` | conjunta | ⏳ |
+| T9 Launch, README, limpieza, `colcon test` | conjunta | ⏳ casi |
 
 ## Pendiente (T9)
 
@@ -32,21 +45,25 @@
 - [x] Grabador: cierra limpio con Ctrl+C y, si se para a mitad de una trayectoria, guarda en CSV lo grabado hasta ese momento.
 - [x] `practica1_trajectory_recorder` pasa `colcon test`.
 - [x] `package.xml` y `setup.py` del grabador completos (y quitadas dependencias que no usaba).
+- [x] Grabador: quitado el aviso `Failed to publish log message to rosout` al pulsar Ctrl+C. `rclpy.init` se llama sin su manejador de señales, así que el contexto de ROS sigue activo mientras se guarda la trayectoria.
 
 > **Ane:** para que el launch funcione he tocado tu `main()` en `trajectory_executor.py`. `ros2 launch` añade `--ros-args ...` a la línea de comandos y `argparse` fallaba con `unrecognized arguments`. Ahora se quitan con `rclpy.utilities.remove_ros_args` antes de leer la trayectoria. `ros2 run ... trajectory_executor circular` sigue funcionando igual.
 
 ### Ane
-- [ ] `practica1_trajectory_executor` pasa `colcon test` (ver errores abajo).
+- [x] `practica1_trajectory_executor` pasa `colcon test`. Después de tu commit del 8/11 quedaban 17 errores de docstrings y de una línea larga. Los arregló Keltse (solo docstrings en formato NumPy, sin tocar la lógica).
 - [ ] Completar `package.xml` y `setup.py` del ejecutor (`TODO` en descripción, maintainer, licencia).
-- [ ] Revisar picos de velocidad: en la circular se midieron ~6.7 rad/s en `shoulder_pan_joint` y `wrist_3_joint`, por encima de los límites del UR3e (~3.14 rad/s base, ~6.28 rad/s muñecas). Puede ser cosa de la simulación, pero conviene mirarlo (¿bajar el factor de velocidad en MoveIt?).
+- [ ] Revisar picos de velocidad. Con los CSV del 8/11 parecen cosa de la simulación: en la Joint la mediana del codo es 0,31 rad/s, pero hay 34 muestras sueltas de 1985 por encima de 3,14 rad/s (máximo 11,4 rad/s). La posición salta 0,009 rad en 0,7 ms y las muestras de alrededor están a menos de 0,4 rad/s. Ya está en «Limitaciones conocidas» del README. Si estás de acuerdo, marca esto como hecho; no parece que haga falta cambiar `FACTOR_ESCALA`.
+- [ ] Opcional: al cerrarse, el ejecutor a veces escribe `The following exception was never retrieved: cannot use Destroyable because destruction was requested`. El proceso termina bien, pero sale en la demo.
 
 ### Conjunto
-- [ ] README: cómo compilar y ejecutar, arquitectura, formato del CSV y del mensaje, justificación del umbral.
-- [ ] Prueba final de las tres trayectorias con el launch, con la ingesta activada y desactivada.
-- [ ] Revisar que todos los commits salen con nuestro usuario de GitHub.
+- [x] README: cómo compilar y ejecutar, arquitectura, formato del CSV y del mensaje, justificación del umbral y limitaciones.
+- [x] Prueba final de las tres trayectorias con el launch, con la ingesta activada y desactivada (8/11).
+- [x] Revisar que todos los commits salen con nuestro usuario de GitHub. A 9/11 solo hay dos autores (`k.santisteban@opendeusto.es` y `aizpuru.ane@gmail.com`) y ningún `Co-Authored-By`.
 - [ ] **Nada de commits después de la fecha límite.**
 
-## Errores de `colcon test` (5/11)
+## Errores de `colcon test` (5/11, ya corregidos)
+
+> A 9/11 los dos paquetes pasan. Esta sección se queda como referencia de estilo para la Práctica 2.
 
 Se puede ver el detalle de cada paquete con `ament_flake8 .` y `ament_pep257 .` dentro de su carpeta.
 
@@ -85,9 +102,9 @@ Recuento por fichero:
 
 | Paquete | Fichero | Errores |
 |---|---|---|
-| recorder (Keltse) | todos | ✅ ya pasa |
-| executor (Ane) | `trajectory_executor.py` | 41 Q000, 3 I100, 2 I201, 2 E501, 1 E302, 1 W292, docstrings (D213, D406, D407, D413) |
-| executor (Ane) | `control_robot.py` | 24 Q000, 2 I100, 1 E501, 1 E265 |
+| recorder (Keltse) | todos | ✅ pasa |
+| executor (Ane) | `trajectory_executor.py` | 5/11: 41 Q000, 3 I100, 2 I201, 2 E501, 1 E302, 1 W292, docstrings (D213, D406, D407, D413) · ✅ pasa desde el 9/11 |
+| executor (Ane) | `control_robot.py` | 5/11: 24 Q000, 2 I100, 1 E501, 1 E265 · ✅ pasa desde el 9/11 |
 
 ## Cómo está montado
 
